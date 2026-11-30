@@ -19,5 +19,6 @@ add_executable(csopesy
     src/Instruction.cpp
     src/ProgramGenerator.cpp
     src/Utils.cpp
+    src/MemoryManager.cpp
 )
 target_link_libraries(csopesy PRIVATE Threads::Threads)
