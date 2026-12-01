@@ -3,6 +3,7 @@
 #include "Config.h"
 #include "ProcessManager.h"
 #include "Scheduler.h"
+#include "MemoryManager.h"
 
 #include <atomic>
 #include <cstdint>
@@ -18,6 +19,7 @@ class Console {
     void run();
 
   private:
+    std::shared_ptr<MemoryManager> memory;
     std::unique_ptr<ProcessManager> process_manager; // null until "initialize" succeeds
     std::unique_ptr<Scheduler> scheduler;            // null until "initialize" succeeds
     Config config;
@@ -27,7 +29,7 @@ class Console {
     std::atomic<bool> batch_enabled{false};
     uint64_t batch_count = 0; // only touched by tick_thread
 
-    std::shared_ptr<Process> spawn(const std::string &name);
+    std::shared_ptr<Process> spawn(const std::string &name, uint64_t memory_size);
     std::string next_batch_name();
     void tick_loop();
 

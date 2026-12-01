@@ -80,6 +80,7 @@ void Scheduler::dispatch() {
 }
 
 void Scheduler::release(Core &core) {
+    core.process->release_pins();
     {
         std::lock_guard<std::mutex> lock(core.process->mtx);
         core.process->core_id = -1;

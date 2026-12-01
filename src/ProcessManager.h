@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Config.h"
+#include "MemoryManager.h"
 #include "Process.h"
 #include "ProgramGenerator.h"
 
@@ -19,14 +20,16 @@ struct ProcessSnapshot {
 
 class ProcessManager {
   public:
-    explicit ProcessManager(const Config &config);
-
-    std::shared_ptr<Process> create_process(const std::string &name);     // nullptr if the name is taken
+    ProcessManager(const Config &config, std::shared_ptr<MemoryManager> memory);
+    
+    // nullptr if the name is taken; memory_size is in bytes
+    std::shared_ptr<Process> create_process(const std::string &name, uint64_t memory_size);
     std::shared_ptr<Process> find_process(const std::string &name) const; // nullptr if missing or finished
 
     std::vector<ProcessSnapshot> snapshot() const;
 
   private:
+    std::shared_ptr<MemoryManager> memory;
     ProgramGenerator generator;
     std::vector<std::shared_ptr<Process>> processes;
     std::unordered_map<std::string, std::shared_ptr<Process>> name_to_process;

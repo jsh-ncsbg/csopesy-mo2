@@ -4,7 +4,8 @@
 #include <string>
 #include <vector>
 
-enum OPCODE { PRINT, DECLARE, ADD, SUBTRACT, SLEEP, FOR };
+// FOR must stay the last of the original opcodes: ProgramGenerator rolls opcodes in [PRINT, FOR]
+enum OPCODE { PRINT, DECLARE, ADD, SUBTRACT, SLEEP, FOR, READ, WRITE };
 
 struct Instruction;
 
@@ -30,6 +31,13 @@ struct Argument {
 
     // SLEEP
     uint8_t sleep_arg = 0; // number of CPU ticks
+
+    // READ: var_name = destination variable, address = source
+    // WRITE: address = target, value is an immediate or a variable
+    uint64_t address = 0;
+    bool write_value_is_var = false;
+    std::string write_var_name;
+    uint16_t write_value = 0;
 
     // FOR
     std::vector<Instruction> body;

@@ -20,7 +20,7 @@ constexpr const char *LOG_PATH = "csopesy-log.txt";
 constexpr auto TICK_INTERVAL = std::chrono::microseconds(100);
 
 constexpr const char *DEVELOPERS[] = {"Billones, Francis", "Nacasabog, Joshua", "Santiago, Juan Ramon", "Tan, Roberta"};
-constexpr const char *LAST_UPDATED = "11-04-2026";
+constexpr const char *LAST_UPDATED = "12-02-2026";
 
 std::vector<std::string> split(const std::string &line) {
     std::istringstream in(line);
@@ -102,7 +102,8 @@ void Console::initialize() {
 
     try {
         config = Config::load(CONFIG_PATH);
-        process_manager = std::make_unique<ProcessManager>(config);
+        memory = std::make_shared<MemoryManager>(config);
+        process_manager = std::make_unique<ProcessManager>(config, memory);
         scheduler = make_scheduler(config);
 
         running = true;
@@ -123,8 +124,8 @@ void Console::screen(const std::vector<std::string> &args) {
     }
 
     const auto &name = args[2];
-    if (args[1] == "-s") {
-        const auto process = spawn(name);
+    if (args[1] == "-s") {        
+        const auto process = spawn(name, config.min_mem_per_proc); // TODO: size from the command (screen step)
         if (!process)
             std::cout << "Process " << name << " already exists.\n";
         else
@@ -138,8 +139,8 @@ void Console::screen(const std::vector<std::string> &args) {
     }
 }
 
-std::shared_ptr<Process> Console::spawn(const std::string &name) {
-    auto process = process_manager->create_process(name);
+std::shared_ptr<Process> Console::spawn(const std::string &name, const uint64_t memory_size) {
+    auto process = process_manager->create_process(name, memory_size);
     if (process) scheduler->add(process);
     return process;
 }
@@ -154,8 +155,10 @@ void Console::tick_loop() {
     while (running) {
         scheduler->tick();
         if (batch_enabled && scheduler->ticks % config.batch_process_freq == 0) {
-            while (!spawn(next_batch_name())) {} // skip names already taken by "screen -s"
+            // TODO: random size in [min-mem-per-proc, max-mem-per-proc] (generator step)
+            while (!spawn(next_batch_name(), config.min_mem_per_proc)) {} // skip names already taken by "screen -s"
         }
+        if (scheduler->ticks % 1024 == 0) memory->flush_backing_store();
         std::this_thread::sleep_for(TICK_INTERVAL);
     }
 }

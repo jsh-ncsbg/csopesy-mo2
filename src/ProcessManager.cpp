@@ -1,13 +1,16 @@
 #include "ProcessManager.h"
 
-ProcessManager::ProcessManager(const Config &config) : generator(config.min_ins, config.max_ins) {}
+ProcessManager::ProcessManager(const Config &config, std::shared_ptr<MemoryManager> memory)
+    : memory(std::move(memory)), generator(config.min_ins, config.max_ins) {}
 
-std::shared_ptr<Process> ProcessManager::create_process(const std::string &name) {
+std::shared_ptr<Process> ProcessManager::create_process(const std::string &name, const uint64_t memory_size) {
     std::lock_guard<std::mutex> lock(mtx);
 
     if (_find_process(name)) return nullptr;
 
-    auto process = std::make_shared<Process>(next_pid++, name, generator.generate(name));
+    const int pid = next_pid++;
+    memory->register_process(pid, memory_size);
+    auto process = std::make_shared<Process>(pid, name, generator.generate(name), memory_size, memory);
     processes.push_back(process);
     name_to_process[name] = process;
     return process;
