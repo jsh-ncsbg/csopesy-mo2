@@ -8,6 +8,8 @@ csopesy
 build/
 .vscode/
 
+csopesy-backing-store.txt
+
 # Prerequisites
 *.d
 

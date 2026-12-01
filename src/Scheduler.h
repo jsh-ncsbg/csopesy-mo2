@@ -29,6 +29,11 @@ class Scheduler {
     std::unique_lock<std::mutex> pause();
 
     uint64_t ticks = 0;
+    // per-core tick accounting for vmstat: active + idle == ticks * num_cpu.
+    // A core is active when a process holds it (busy-waiting and page-fault ticks included), idle otherwise.
+    // Read them while holding pause().
+    uint64_t active_ticks = 0;
+    uint64_t idle_ticks = 0;
 
   protected:
     const Config config;

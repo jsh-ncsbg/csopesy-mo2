@@ -25,6 +25,7 @@ class ProcessManager {
     // nullptr if the name is taken; memory_size is in bytes
     std::shared_ptr<Process> create_process(const std::string &name, uint64_t memory_size);
     std::shared_ptr<Process> find_process(const std::string &name) const; // nullptr if missing or finished
+    std::shared_ptr<Process> find_any_process(const std::string &name) const; // nullptr only if missing
 
     std::vector<ProcessSnapshot> snapshot() const;
 

@@ -21,6 +21,12 @@ std::shared_ptr<Process> ProcessManager::find_process(const std::string &name) c
     return _find_process(name);
 }
 
+std::shared_ptr<Process> ProcessManager::find_any_process(const std::string &name) const {
+    std::lock_guard<std::mutex> lock(mtx);
+    const auto it = name_to_process.find(name);
+    return it == name_to_process.end() ? nullptr : it->second;
+}
+
 std::shared_ptr<Process> ProcessManager::_find_process(const std::string &name) const {
     const auto it = name_to_process.find(name);
 

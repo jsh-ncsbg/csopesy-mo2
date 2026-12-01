@@ -20,6 +20,19 @@ std::string format_time(const std::chrono::system_clock::time_point &tp) {
     return out.str();
 }
 
+std::string format_hms(const std::chrono::system_clock::time_point &tp) {
+    const std::time_t t = std::chrono::system_clock::to_time_t(tp);
+    std::tm local{};
+#ifdef _WIN32
+    localtime_s(&local, &t);
+#else
+    localtime_r(&t, &local);
+#endif
+    std::ostringstream out;
+    out << std::put_time(&local, "%H:%M:%S");
+    return out.str();
+}
+
 std::string format_c(const std::string &fmt, const std::vector<uint16_t> &values) {
     std::array<int, 8> a{};
     std::copy_n(values.begin(), std::min(values.size(), a.size()), a.begin());

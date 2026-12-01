@@ -33,7 +33,11 @@ void Scheduler::wake_sleepers() {
 
 void Scheduler::run_cores() {
     for (auto &core : cores) {
-        if (!core.process) continue;
+        if (!core.process) {
+            ++idle_ticks;
+            continue;
+        }
+        ++active_ticks;
 
         const auto process = core.process;
         STATUS status = READY;
