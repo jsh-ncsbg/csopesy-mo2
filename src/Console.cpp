@@ -218,6 +218,18 @@ std::shared_ptr<Process> Console::spawn(const std::string &name, const uint64_t 
     return process;
 }
 
+uint64_t Console::random_process_memory() {
+    // config guarantees both bounds are powers of 2 and min <= max, so pick an exponent uniformly
+    auto exponent = [](uint64_t v) {
+        int e = 0;
+        while (v > 1) v >>= 1, ++e;
+        return e;
+    };
+    const int e = std::uniform_int_distribution<int>(exponent(config.min_mem_per_proc),
+                                                     exponent(config.max_mem_per_proc))(size_rng);
+    return uint64_t{1} << e;
+}
+
 std::string Console::next_batch_name() {
     std::ostringstream name;
     name << "p" << std::setw(2) << std::setfill('0') << ++batch_count;
@@ -228,8 +240,8 @@ void Console::tick_loop() {
     while (running) {
         scheduler->tick();
         if (batch_enabled && scheduler->ticks % config.batch_process_freq == 0) {
-            // TODO: random size in [min-mem-per-proc, max-mem-per-proc] (generator step)
-            while (!spawn(next_batch_name(), config.min_mem_per_proc)) {} // skip names already taken by "screen -s"
+            const uint64_t size = random_process_memory();
+            while (!spawn(next_batch_name(), size)) {} // skip names already taken by "screen -s"
         }
         if (scheduler->ticks % 1024 == 0) memory->flush_backing_store();
         std::this_thread::sleep_for(TICK_INTERVAL);

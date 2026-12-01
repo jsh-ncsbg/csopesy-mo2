@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <random>
 #include <string>
 #include <thread>
 #include <vector>
@@ -29,10 +30,12 @@ class Console {
     std::atomic<bool> running{false};
     std::atomic<bool> batch_enabled{false};
     uint64_t batch_count = 0; // only touched by tick_thread
+    std::mt19937_64 size_rng{std::random_device{}()}; // only touched by tick_thread
 
     std::shared_ptr<Process> spawn(const std::string &name, uint64_t memory_size,
                                    const std::optional<std::vector<Instruction>> &program = std::nullopt);
     std::string next_batch_name();
+    uint64_t random_process_memory(); // random power of 2 in [min-mem-per-proc, max-mem-per-proc]
     void tick_loop();
 
     static void print_header();

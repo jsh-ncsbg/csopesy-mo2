@@ -5,7 +5,7 @@ ProcessManager::ProcessManager(const Config &config, std::shared_ptr<MemoryManag
 
 std::shared_ptr<Process> ProcessManager::create_process(const std::string &name, const uint64_t memory_size) {
     std::lock_guard<std::mutex> lock(mtx);
-    return _create(name, memory_size, generator.generate(name));
+    return _create(name, memory_size, generator.generate(name, memory_size));
 }
 
 std::shared_ptr<Process> ProcessManager::create_process(const std::string &name, const uint64_t memory_size,
