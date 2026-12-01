@@ -9,6 +9,7 @@ build/
 .vscode/
 
 csopesy-backing-store.txt
+csopesy-log.txt
 
 # Prerequisites
 *.d
