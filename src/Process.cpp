@@ -52,9 +52,11 @@ std::vector<uint64_t> Process::pages_needed(const Instruction &instruction) cons
         case SUBTRACT:
             return {symbol};
         case READ:
+            // with a single frame two pages can never be resident together, so only the data page is required
+            if (memory->frame_count() < 2) return {memory->page_of(arg.address)};
             return {symbol, memory->page_of(arg.address)};
         case WRITE:
-            if (arg.write_value_is_var) return {symbol, memory->page_of(arg.address)};
+            if (arg.write_value_is_var && memory->frame_count() >= 2) return {symbol, memory->page_of(arg.address)};
             return {memory->page_of(arg.address)};
         default:
             return {};

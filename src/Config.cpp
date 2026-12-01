@@ -84,8 +84,6 @@ Config Config::load(const std::string &path) {
         throw std::runtime_error("min-mem-per-proc must not be greater than max-mem-per-proc");
     if (config.mem_per_frame > config.max_overall_mem)
         throw std::runtime_error("mem-per-frame must not be greater than max-overall-mem");
-    if (config.num_frames() < 2)
-        throw std::runtime_error("max-overall-mem / mem-per-frame must give at least 2 frames");
 
     return config;
 }

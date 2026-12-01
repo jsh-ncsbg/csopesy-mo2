@@ -34,6 +34,27 @@ bool parse_uint(const std::string &s, uint64_t &out, const int base, const uint6
     return ec == std::errc() && end == s.data() + s.size() && out <= max;
 }
 
+// decimal literal clamped into [0, max]: "70000" -> 65535, "-5" -> 0. false only if it isn't a number at all
+bool parse_clamped(const std::string &s, uint64_t &out, const uint64_t max) {
+    const bool negative = !s.empty() && s[0] == '-';
+    const std::string digits = negative ? s.substr(1) : s;
+    if (digits.empty() || !std::all_of(digits.begin(), digits.end(), [](unsigned char c) { return std::isdigit(c); }))
+        return false;
+    if (negative) { // below the range
+        out = 0;
+        return true;
+    }
+    uint64_t v = 0;
+    const auto [end, ec] = std::from_chars(digits.data(), digits.data() + digits.size(), v);
+    if (ec == std::errc::result_out_of_range) { // too big even for 64 bits
+        out = max;
+        return true;
+    }
+    if (ec != std::errc()) return false;
+    out = std::min(v, max);
+    return true;
+}
+
 // "0x500" / "0X500" / "500" (hex either way)
 bool parse_address(std::string s, uint64_t &out) {
     if (s.size() > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) s = s.substr(2);
@@ -43,8 +64,10 @@ bool parse_address(std::string s, uint64_t &out) {
 // an operand is either a variable name or a uint16 literal
 bool parse_operand(const std::string &s, bool &is_var, std::string &name, uint16_t &value) {
     uint64_t v = 0;
-    if (!s.empty() && std::isdigit(static_cast<unsigned char>(s[0]))) {
-        if (!parse_uint(s, v, 10, UINT16_MAX)) return false;
+    const bool looks_numeric = !s.empty() && (std::isdigit(static_cast<unsigned char>(s[0])) ||
+                                              (s[0] == '-' && s.size() > 1 && std::isdigit(static_cast<unsigned char>(s[1]))));
+    if (looks_numeric) {
+        if (!parse_clamped(s, v, UINT16_MAX)) return false;
         is_var = false;
         value = static_cast<uint16_t>(v);
         return true;
@@ -123,7 +146,7 @@ bool parse_statement(const std::string &raw, Instruction &ins) {
 
     if (op == "DECLARE") {
         ins.opcode = DECLARE;
-        if (w.size() != 2 || !is_identifier(w[0]) || !parse_uint(w[1], n, 10, UINT16_MAX)) return false;
+        if (w.size() != 2 || !is_identifier(w[0]) || !parse_clamped(w[1], n, UINT16_MAX)) return false;        
         arg.var_name = w[0];
         arg.value = static_cast<uint16_t>(n);
         return true;
@@ -155,7 +178,7 @@ bool parse_statement(const std::string &raw, Instruction &ins) {
     }
     if (op == "SLEEP") {
         ins.opcode = SLEEP;
-        if (w.size() != 1 || !parse_uint(w[0], n, 10, UINT8_MAX)) return false;
+        if (w.size() != 1 || !parse_clamped(w[0], n, UINT8_MAX)) return false;
         arg.sleep_arg = static_cast<uint8_t>(n);
         return true;
     }

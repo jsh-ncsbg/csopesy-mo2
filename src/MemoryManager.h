@@ -62,6 +62,7 @@ class MemoryManager {
 
     MemoryStats stats() const;
     uint64_t resident_bytes(int pid) const; // for process-smi
+    uint64_t frame_count() const { return frames.size(); } // fixed after construction
 
     // rewrites csopesy-backing-store.txt if anything changed since the last flush
     void flush_backing_store();
