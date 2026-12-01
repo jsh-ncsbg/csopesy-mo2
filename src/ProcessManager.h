@@ -24,6 +24,9 @@ class ProcessManager {
     
     // nullptr if the name is taken; memory_size is in bytes
     std::shared_ptr<Process> create_process(const std::string &name, uint64_t memory_size);
+    // same, but with user-supplied instructions (screen -c) instead of generated ones
+    std::shared_ptr<Process> create_process(const std::string &name, uint64_t memory_size,
+                                            const std::vector<Instruction> &program);
     std::shared_ptr<Process> find_process(const std::string &name) const; // nullptr if missing or finished
     std::shared_ptr<Process> find_any_process(const std::string &name) const; // nullptr only if missing
 
@@ -39,4 +42,5 @@ class ProcessManager {
     mutable std::mutex mtx; // for processes and name_to_process
 
     std::shared_ptr<Process> _find_process(const std::string &name) const;
+    std::shared_ptr<Process> _create(const std::string &name, uint64_t memory_size, const std::vector<Instruction> &program);
 };

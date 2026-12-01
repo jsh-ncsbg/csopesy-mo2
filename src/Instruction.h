@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -50,3 +51,6 @@ struct Instruction {
 };
 
 uint64_t count_loc(const std::vector<Instruction> &instructions);
+// Parses the semicolon-separated string of `screen -c` (e.g. "DECLARE x 5; WRITE 0x500 x; PRINT(\"v: \" + x)").
+// nullopt if the string is empty, has more than max_count statements, or any statement is malformed.
+std::optional<std::vector<Instruction>> parse_instructions(const std::string &text, size_t max_count = 50);

@@ -2,6 +2,7 @@
 
 #include "Utils.h"
 
+#include <charconv>
 #include <chrono>
 #include <cstdlib>
 #include <exception>
@@ -27,6 +28,16 @@ std::vector<std::string> split(const std::string &line) {
     std::vector<std::string> words;
     for (std::string word; in >> word;) words.push_back(word);
     return words;
+}
+
+// power of 2 in [64, 65536]; rejects "abc", "-64", "64x", "100"
+bool parse_process_memory(const std::string &text, uint64_t &out) {
+    uint64_t v = 0;
+    const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), v);
+    if (ec != std::errc() || end != text.data() + text.size()) return false;
+    if (v < 64 || v > 65536 || (v & (v - 1)) != 0) return false;
+    out = v;
+    return true;
 }
 
 void clear_screen() {
@@ -65,7 +76,11 @@ void Console::run() {
         }
 
         if (command == "screen")
-            screen(args);
+            screen(line);
+        else if (command == "process-smi")
+            process_smi();
+        else if (command == "vmstat")
+            vmstat();
         else if (command == "scheduler-start") {
             batch_enabled = true;
             std::cout << "Scheduler started generating processes.\n";
@@ -112,35 +127,93 @@ void Console::initialize() {
     } catch (const std::exception &e) { std::cout << "Failed to initialize: " << e.what() << "\n"; }
 }
 
-void Console::screen(const std::vector<std::string> &args) {
+void Console::screen(const std::string &line) {
+    const auto args = split(line);
+    const std::string usage = "Usage: screen -s <name> <size> | screen -c <name> <size> \"<instructions>\" | "
+                              "screen -r <name> | screen -ls\n";
+
     if (args.size() == 2 && args[1] == "-ls") {
         std::cout << status_report();
         return;
     }
 
-    if (args.size() != 3 || (args[1] != "-s" && args[1] != "-r")) {
-        std::cout << "Usage: screen -s <process name> | screen -r <process name> | screen -ls\n";
+    if (args.size() == 3 && args[1] == "-r") {
+        const auto process = process_manager->find_any_process(args[2]);
+        if (!process) {
+            std::cout << "Process " << args[2] << " not found.\n";
+            return;
+        }
+        bool violated, terminated;
+        {
+            std::lock_guard<std::mutex> lock(process->mtx);
+            violated = process->violated;
+            terminated = process->status == TERMINATED;
+        }
+        if (violated)
+            print_violation(*process);
+        else if (terminated)
+            std::cout << "Process " << args[2] << " not found.\n"; // finished normally
+        else
+            attach(*process);
         return;
     }
 
-    const auto &name = args[2];
-    if (args[1] == "-s") {        
-        const auto process = spawn(name, config.min_mem_per_proc); // TODO: size from the command (screen step)
+    if (args.size() == 4 && args[1] == "-s") {
+        uint64_t size;
+        if (!parse_process_memory(args[3], size)) {
+            std::cout << "invalid memory allocation\n";
+            return;
+        }
+        const auto process = spawn(args[2], size);
         if (!process)
-            std::cout << "Process " << name << " already exists.\n";
+            std::cout << "Process " << args[2] << " already exists.\n";
         else
             attach(*process);
-    } else {
-        const auto process = process_manager->find_process(name);
-        if (!process)
-            std::cout << "Process " << name << " not found.\n";
-        else
-            attach(*process);
+        return;
     }
+
+    if (args.size() >= 5 && args[1] == "-c") {
+        // split() would shred the quoted part, so find it on the raw line: first quote .. last quote
+        const auto open = line.find('"');
+        const auto close = line.rfind('"');
+        if (open == std::string::npos || close == open) {
+            std::cout << "invalid command\n";
+            return;
+        }
+        const auto head = split(line.substr(0, open)); // screen -c <name> <size>
+        if (head.size() != 4) {
+            std::cout << usage;
+            return;
+        }
+        uint64_t size;
+        if (!parse_process_memory(head[3], size)) {
+            std::cout << "invalid memory allocation\n";
+            return;
+        }
+
+        std::string body = line.substr(open + 1, close - open - 1);
+        for (size_t pos; (pos = body.find("\\\"")) != std::string::npos;) body.replace(pos, 2, "\""); // \" -> "
+
+        const auto program = parse_instructions(body); // 1..50 instructions, nullopt if malformed
+        if (!program) {
+            std::cout << "invalid command\n";
+            return;
+        }
+        const auto process = spawn(head[2], size, program);
+        if (!process)
+            std::cout << "Process " << head[2] << " already exists.\n";
+        else
+            attach(*process);
+        return;
+    }
+
+    std::cout << usage;
 }
 
-std::shared_ptr<Process> Console::spawn(const std::string &name, const uint64_t memory_size) {
-    auto process = process_manager->create_process(name, memory_size);
+std::shared_ptr<Process> Console::spawn(const std::string &name, const uint64_t memory_size,
+                                        const std::optional<std::vector<Instruction>> &program) {
+    auto process = program ? process_manager->create_process(name, memory_size, *program)
+                           : process_manager->create_process(name, memory_size);
     if (process) scheduler->add(process);
     return process;
 }
@@ -233,11 +306,13 @@ void Console::print_process_smi(const Process &process) {
     std::vector<std::string> print_logs;
     STATUS status;
     uint64_t executes;
+    bool violated;
     {
         std::lock_guard<std::mutex> lock(process.mtx);
         print_logs = process.print_logs;
         status = process.status;
         executes = process.executes;
+        violated = process.violated;
     }
     std::cout << "\nProcess name: " << process.name << "\n";
     std::cout << "ID: " << process.pid << "\n";
@@ -245,10 +320,74 @@ void Console::print_process_smi(const Process &process) {
     for (const auto &log : print_logs) std::cout << log << "\n";
     std::cout << "\n";
 
-    if (status == TERMINATED)
+    if (violated)
+        print_violation(process);
+    else if (status == TERMINATED)
         std::cout << "Finished!\n\n";
     else {
         std::cout << "Current instruction line: " << executes << "\n";
         std::cout << "Lines of code: " << process.loc << "\n\n";
     }
+}
+
+void Console::print_violation(const Process &process) {
+    std::chrono::system_clock::time_point when;
+    uint64_t address;
+    {
+        std::lock_guard<std::mutex> lock(process.mtx);
+        when = process.violation_time;
+        address = process.violation_address;
+    }
+    std::cout << "Process " << process.name << " shut down due to memory access violation error that occurred at "
+              << format_hms(when) << ". 0x" << std::hex << address << std::dec << " invalid.\n";
+}
+
+// main-menu "process-smi": memory overview, not to be confused with the per-process one inside an attached screen
+void Console::process_smi() const {
+    std::vector<ProcessSnapshot> snapshot;
+    std::vector<std::pair<std::string, uint64_t>> usage; // name, resident bytes
+    MemoryStats mem;
+    {
+        auto paused = scheduler->pause(); // consistent view across processes and memory
+        snapshot = process_manager->snapshot();
+        mem = memory->stats();
+        for (const auto &row : snapshot) {
+            if (row.status == TERMINATED) continue;
+            const uint64_t bytes = memory->resident_bytes(row.process->pid);
+            if (bytes > 0) usage.emplace_back(row.process->name, bytes);
+        }
+    }
+
+    uint32_t cores_used = 0;
+    for (const auto &row : snapshot)
+        if (row.status != TERMINATED && row.core_id != -1) ++cores_used;
+
+    const std::string bar = "----------------------------------------------\n";
+    std::cout << "\n" << bar << "| PROCESS-SMI V01.00 Driver Version: 01.00 |\n" << bar;
+    std::cout << "CPU-Util: " << (cores_used * 100 / config.num_cpu) << "%\n";
+    std::cout << "Memory Usage: " << mem.used_bytes << "B / " << mem.total_bytes << "B\n";
+    std::cout << "Memory Util: " << (mem.total_bytes ? mem.used_bytes * 100 / mem.total_bytes : 0) << "%\n\n";
+    std::cout << "==============================================\n";
+    std::cout << "Running processes and memory usage:\n" << bar;
+    for (const auto &[name, bytes] : usage) std::cout << name << " " << bytes << "B\n";
+    std::cout << bar << "\n";
+}
+
+void Console::vmstat() const {
+    MemoryStats mem;
+    uint64_t active, idle;
+    {
+        auto paused = scheduler->pause();
+        mem = memory->stats();
+        active = scheduler->active_ticks;
+        idle = scheduler->idle_ticks;
+    }
+    std::cout << std::setw(12) << mem.total_bytes << " bytes total memory\n";
+    std::cout << std::setw(12) << mem.used_bytes << " bytes used memory\n";
+    std::cout << std::setw(12) << mem.free_bytes << " bytes free memory\n";
+    std::cout << std::setw(12) << idle << " idle cpu ticks\n";
+    std::cout << std::setw(12) << active << " active cpu ticks\n";
+    std::cout << std::setw(12) << (active + idle) << " total cpu ticks\n";
+    std::cout << std::setw(12) << mem.pages_paged_in << " pages paged in\n";
+    std::cout << std::setw(12) << mem.pages_paged_out << " pages paged out\n";
 }

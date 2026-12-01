@@ -5,12 +5,23 @@ ProcessManager::ProcessManager(const Config &config, std::shared_ptr<MemoryManag
 
 std::shared_ptr<Process> ProcessManager::create_process(const std::string &name, const uint64_t memory_size) {
     std::lock_guard<std::mutex> lock(mtx);
+    return _create(name, memory_size, generator.generate(name));
+}
 
+std::shared_ptr<Process> ProcessManager::create_process(const std::string &name, const uint64_t memory_size,
+                                                        const std::vector<Instruction> &program) {
+    std::lock_guard<std::mutex> lock(mtx);
+    return _create(name, memory_size, program);
+}
+
+// caller holds mtx
+std::shared_ptr<Process> ProcessManager::_create(const std::string &name, const uint64_t memory_size,
+                                                 const std::vector<Instruction> &program) {
     if (_find_process(name)) return nullptr;
 
     const int pid = next_pid++;
     memory->register_process(pid, memory_size);
-    auto process = std::make_shared<Process>(pid, name, generator.generate(name), memory_size, memory);
+    auto process = std::make_shared<Process>(pid, name, program, memory_size, memory);
     processes.push_back(process);
     name_to_process[name] = process;
     return process;
