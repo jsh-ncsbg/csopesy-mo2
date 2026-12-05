@@ -7,7 +7,7 @@
 
 namespace {
 constexpr uint64_t U32_RANGE = 1ULL << 32;
-constexpr uint64_t MEM_MIN = 1ULL << 6;  // 64 bytes
+constexpr uint64_t MEM_MIN = 1ULL << 3;  // 8 bytes
 constexpr uint64_t MEM_MAX = 1ULL << 16; // 65536 bytes
 
 std::string unquote(const std::string &s) {
